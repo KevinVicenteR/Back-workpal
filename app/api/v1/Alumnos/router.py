@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.v1.Alumnos.repository import AlumnoRepository
 from app.core.db import get_db
 from app.core.security import get_current_user
+from app.models.Profesores import Profesor
 from app.services.file_storage import save_uploaded_image
 
 from .schemas import AlumnoCreate, AlumnoResponse
@@ -50,8 +51,10 @@ async def create_alumno(
     alumno: Annotated[AlumnoCreate, Depends(AlumnoCreate.as_form)],
     imagen: Annotated[Optional[UploadFile], File()] = None,
     db: Annotated[Session, Depends(get_db)] = None,
-    user: Annotated[dict, Depends(get_current_user)] = None,
+    user: Annotated[str, Depends(get_current_user)] = None,
 ):
+    if db.get(Profesor, user):
+        raise HTTPException(status_code=403, detail="Los profesores no pueden crear perfiles de alumno")
     repo = AlumnoRepository(db)
     saved : Optional[dict[str, str]] = None
     try:

@@ -11,6 +11,8 @@ from app.core.db import get_db
 from app.core.security import get_current_user
 from app.services.file_storage import save_uploaded_image
 
+from app.models.Profesores import Profesor, SuscripcionProyecto
+from app.models.Proyectos import Proyecto
 from app.api.v1.Tareas.repository import TareaRepository
 
 router = APIRouter(
@@ -119,6 +121,42 @@ async def list_mis_proyectos(
     
     repo = ProyectoRepository(db)
     return repo.list_proyectos_by_owner(alumno.id)
+
+@router.get("/suscritos", response_model=list[ProyectoResponse])
+def list_suscritos(
+    db: Annotated[Session, Depends(get_db)],
+    user_id: Annotated[str, Depends(get_current_user)],
+):
+    if not db.get(Profesor, user_id):
+        raise HTTPException(status_code=403, detail="Solo los profesores pueden consultar suscripciones")
+    return (
+        db.query(Proyecto)
+        .join(SuscripcionProyecto, SuscripcionProyecto.proyecto_id == Proyecto.id)
+        .filter(SuscripcionProyecto.user_id == user_id)
+        .all()
+    )
+
+
+@router.put("/{proyecto_id}/suscripcion", status_code=204)
+def suscribir_proyecto(
+    proyecto_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    user_id: Annotated[str, Depends(get_current_user)],
+):
+    if not db.get(Profesor, user_id):
+        raise HTTPException(status_code=403, detail="Solo los profesores pueden suscribirse")
+    if not db.get(Proyecto, proyecto_id):
+        raise HTTPException(status_code=404, detail="Proyecto no encontrado")
+    if db.get(SuscripcionProyecto, (user_id, proyecto_id)):
+        return
+    db.add(SuscripcionProyecto(user_id=user_id, proyecto_id=proyecto_id))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        if not db.get(SuscripcionProyecto, (user_id, proyecto_id)):
+            raise
+
 
 @router.get("/{proyecto_id}", response_model=ProyectoResponse)
 async def get_proyecto(
@@ -325,6 +363,7 @@ async def rechazar_aplicacion(
 async def update_proyecto(
     proyecto_id: int,
     proyecto_data: Annotated[ProyectoCreate, Depends(ProyectoCreate.as_form)],
+    user_id: Annotated[str, Depends(get_current_user)],
     imagen: Annotated[Optional[UploadFile], File()] = None,
     db: Annotated[Session, Depends(get_db)] = None,
 ):
@@ -333,6 +372,11 @@ async def update_proyecto(
 
     if proyecto is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proyecto no encontrado")
+
+    me = AlumnoRepository(db).get_alumno_by_user_id(user_id)
+    if not me or proyecto.owner_id != me.id:
+        raise HTTPException(status_code=403, detail="Solo el propietario puede editar el proyecto")
+    proyecto_data.owner_id = me.id
 
     try:
         if imagen is not None:
@@ -356,7 +400,8 @@ async def update_proyecto(
 @router.delete("/{proyecto_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_proyecto(
     proyecto_id: int,
-    db: Annotated[Session, Depends(get_db)]
+    db: Annotated[Session, Depends(get_db)],
+    user_id: Annotated[str, Depends(get_current_user)],
 ):
     repo = ProyectoRepository(db)
     proyecto = repo.get_proyecto_by_id(proyecto_id)
@@ -367,5 +412,9 @@ async def delete_proyecto(
             detail="Proyecto no encontrado"
         )
 
+    me = AlumnoRepository(db).get_alumno_by_user_id(user_id)
+    if not me or proyecto.owner_id != me.id:
+        raise HTTPException(status_code=403, detail="Solo el propietario puede eliminar el proyecto")
+    db.query(SuscripcionProyecto).filter_by(proyecto_id=proyecto_id).delete()
     repo.delete_proyecto(proyecto)
     db.commit()

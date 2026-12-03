@@ -1,6 +1,7 @@
 from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
+from app.models.Profesores import Profesor, SuscripcionProyecto
 from app.core.db import get_db
 from app.core.security import get_current_user
 from app.api.v1.Tareas.schemas import TareaCreate, TareaResponse, TareaUpdateStatus
@@ -52,7 +53,8 @@ async def list_tareas(
 ):
     alumno_repo = AlumnoRepository(db)
     me = alumno_repo.get_alumno_by_user_id(user_id)
-    if not me:
+    profesor = db.get(Profesor, user_id)
+    if not me and not profesor:
         raise HTTPException(status_code=404, detail="Perfil no encontrado")
 
     proy_repo = ProyectoRepository(db)
@@ -62,8 +64,11 @@ async def list_tareas(
 
     tarea_repo = TareaRepository(db)
     
-    # If admin, see all. If collaborator, see only theirs.
-    if proyecto.owner_id == me.id:
+    if profesor:
+        if not db.get(SuscripcionProyecto, (user_id, proyecto_id)):
+            raise HTTPException(status_code=403, detail="Suscríbete para consultar las tareas")
+        tareas = tarea_repo.get_tareas_by_proyecto(proyecto_id)
+    elif proyecto.owner_id == me.id:
         tareas = tarea_repo.get_tareas_by_proyecto(proyecto_id)
     else:
         # Check if collaborator

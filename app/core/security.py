@@ -49,7 +49,7 @@ def revoke_token(token: str) -> None:
 		jti = payload.get("jti")
 		if jti:
 			_revoked_jtis.add(jti)
-	except jwt.JWTError:
+	except jwt.InvalidTokenError:
 		pass  
 
 
@@ -58,7 +58,7 @@ def decode_access_token(token: str) -> dict:
 		payload = jwt.decode(token, AUTH_SECRET_KEY, algorithms=[AUTH_JWT_ALGORITHM])
 	except jwt.ExpiredSignatureError as exc:
 		raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expirado") from exc
-	except jwt.JWTError as exc:
+	except jwt.InvalidTokenError as exc:
 		raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token invalido") from exc
 	return payload
 
@@ -86,7 +86,7 @@ def require_authenticated_user(
 
 
 def require_api_key(api_key: str | None = Security(api_key_header)) -> str:
-	if api_key is None or not hmac.compare_digest(api_key, API_KEY_VALUE):
+	if not API_KEY_VALUE or api_key is None or not hmac.compare_digest(api_key, API_KEY_VALUE):
 		raise HTTPException(
 			status_code=status.HTTP_401_UNAUTHORIZED,
 			detail="API key invalida o ausente",

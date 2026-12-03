@@ -5,7 +5,7 @@ import uuid
 from fastapi import HTTPException, UploadFile, status
 
 MEDIA_DIR = "app/media"
-ALLOWED_MIME = ["image/jpeg", "image/png"]
+IMAGE_EXTENSIONS = {"image/jpeg": ".jpg", "image/png": ".png"}
 MAX_MB = int(os.getenv("MAX_UPLOAD_MB", "10"))
 CHUNK_SIZE = 1024 * 1024
 
@@ -15,15 +15,15 @@ def ensure_media_dir() -> None:
     os.makedirs(MEDIA_DIR, exist_ok=True)
 
 def save_uploaded_image(file: UploadFile) -> dict:
-    if file.content_type not in ALLOWED_MIME:
+    extension = IMAGE_EXTENSIONS.get(file.content_type)
+    if extension is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Formato no soportado"
         )
 
     ensure_media_dir()
-    ext = os.path.splitext(file.filename or "")[1]
-    filename = f"{uuid.uuid4()}{ext}"
+    filename = f"{uuid.uuid4()}{extension}"
     file_path = os.path.join(MEDIA_DIR, filename)
 
     with open(file_path, "wb") as buffer:

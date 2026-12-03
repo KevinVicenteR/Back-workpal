@@ -22,4 +22,4 @@ class Proyecto(Base):
         secondary="ProyectoAlumno",
         back_populates="lista_proyectos"
     )
-    tareas: Mapped[list["Tarea"]] = relationship("Tarea", back_populates="proyecto")
+    tareas: Mapped[list["Tarea"]] = relationship("Tarea", back_populates="proyecto", cascade="all, delete-orphan")

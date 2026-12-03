@@ -1,20 +1,26 @@
 from pathlib import Path
 
-from pydantic import Field, SecretStr
+from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    AUTH_SECRET_KEY: SecretStr = Field(..., min_length=32)
-    AUTH_ALGORITHM: str
-    AUTH_TOKEN_EXPIRE_MINUTES: int
-    AUTH_COOKIE_NAME: str
-    AUTH_COOKIE_SECURE: bool
-    AUTH_COOKIE_HTTPONLY: bool
-    AUTH_COOKIE_SAMESITE: str
-    SQLITE_DB_PATH: str
-    API_KEY_HEADER_NAME: str
-    API_KEY_VALUE: str
+    AUTH_SECRET_KEY: SecretStr = Field(
+        min_length=32, validation_alias=AliasChoices("AUTH_SECRET_KEY", "SECRET_KEY")
+    )
+    AUTH_ALGORITHM: str = Field(
+        default="HS256", validation_alias=AliasChoices("AUTH_ALGORITHM", "ALGORITHM")
+    )
+    AUTH_TOKEN_EXPIRE_MINUTES: int = Field(
+        default=30, validation_alias=AliasChoices("AUTH_TOKEN_EXPIRE_MINUTES", "ACCESS_TOKEN_EXPIRE_MINUTES")
+    )
+    AUTH_COOKIE_NAME: str = "workpal_session"
+    AUTH_COOKIE_SECURE: bool = True
+    AUTH_COOKIE_HTTPONLY: bool = True
+    AUTH_COOKIE_SAMESITE: str = "lax"
+    SQLITE_DB_PATH: str = ".blog.db"
+    API_KEY_HEADER_NAME: str = "X-API-Key"
+    API_KEY_VALUE: str = ""
     CORS_ALLOW_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     model_config = SettingsConfigDict(
